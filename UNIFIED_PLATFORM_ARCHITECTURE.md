@@ -25,9 +25,11 @@ pipeline) covering every domain that appears in a modern mobile pentest:
 
 Every tool in the registry declares `execution`:
 
-- `wrapped` — the platform launches and normalises an existing installed tool
-  (MobSF, Frida, Drozer, ZAP, Burp Community, mitmproxy, APKHunt, APKLeaks, QARK, APKiD,
-  RMS, apktool, jadx, ADB, scrcpy).
+- `wrapped` — an adapter normalises an existing installed tool behind the same schema. All
+  wrapped entries use `wrappers/generic.py`, which reads
+  `backend/storage/tools/meta/*.json` for paths and versions; manual/licensed tools are never
+  auto-executed. Covered: MobSF, APKHunt, APKLeaks, QARK, APKiD, Frida, Drozer, TrashDroid,
+  MobSF Dynamic, scrcpy, OWASP ZAP, mitmproxy and Burp Community.
 - `native` — an original module implemented in this platform with no third-party dependency
   (pure Python / standard library where possible).
 
@@ -38,39 +40,40 @@ kind produced a finding.
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│ Dashboard (React / static SPA)                              │
+│ Dashboard: /workbench (additive static SPA; React source     │
+│ preserved but not used by this view)                        │
 │  - 11 domain cards, tool inventory, run controls            │
 │  - findings table, gap register, report download           │
+│  - authorization notice in header and terminal footer      │
 └───────────────────────────┬─────────────────────────────────┘
                             │ REST
 ┌───────────────────────────▼─────────────────────────────────┐
 │ Unified API (FastAPI router, mounted at /api/workbench)     │
-│  GET  /domains                                              │
-│  GET  /tools?domain=                                        │
-│  POST /tools/{id}/run        -> job                         │
-│  GET  /jobs/{id}                                            │
-│  GET  /findings              (filter by domain/severity)    │
-│  GET  /coverage              (tested / gap matrix)          │
-│  POST /report/build          -> PDF path                    │
+│  GET  /domains | /tools?domain= | /jobs | /results          │
+│  POST /tools/{id}/run | /pipeline/run        -> job         │
+│  GET  /jobs/{id} | /findings | /coverage | /gaps | /stats   │
+│  POST /report/build | GET /report/download    -> PDF        │
 └───────────────────────────┬─────────────────────────────────┘
                             │
 ┌───────────────────────────▼─────────────────────────────────┐
-│ Core: registry.py, runner.py, findings.py, coverage.py,     │
-│       redaction.py, reporting.py                            │
+│ Core: registry.py, schema.py, store.py, runner.py,          │
+│       redaction.py, coverage.py, reporting.py               │
 └──────────┬──────────────────────────────┬────────────────────┘
            │                              │
 ┌──────────▼────────────┐   ┌─────────────▼──────────────────┐
-│ Native modules        │   │ Wrapped tool adapters          │
-│ (native/*.py)         │   │ (wrappers/*.py)                │
-│ sast, sca, api,       │   │ mobsf, zap, frida, drozer,     │
-│ cloud, network,       │   │ mitmproxy, burp, apkhunt,      │
-│ webappsec, manual,    │   │ apkid, apkleaks, qark, rms,    │
-│ automated             │   │ adb/avd, apktool, jadx         │
+│ Native modules        │   │ Wrapped tool adapter           │
+│ (native/*.py)         │   │ (wrappers/generic.py)          │
+│ sast x2, dast,        │   │ meta-driven; missing/licensed  │
+│ emulator, sca, api,   │   │ tools => visible rows          │
+│ manual, automated,    │   │                                │
+│ interceptor,          │   │                                │
+│ webappsec, network,   │   │                                │
+│ cloud                 │   │                                │
 └───────────────────────┘   └────────────────────────────────┘
            │                              │
 ┌──────────▼──────────────────────────────▼────────────────────┐
-│ Storage: SQLite findings, JSON job records, evidence dirs,  │
-│          PDF reports (all with authorization notice)        │
+│ Storage: SQLite results/findings, JSON manual sessions,     │
+│          evidence dirs, PDF reports (authorization footer)  │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -82,8 +85,8 @@ kind produced a finding.
   "domain": "sast",
   "execution": "native",
   "target": "com.example.app",
-  "started": "2026-11-29T00:00:00Z",
-  "finished": "2026-11-29T00:00:03Z",
+  "started": "2026-11-29T00:00:00+00:00",
+  "finished": "2026-11-29T00:00:03+00:00",
   "status": "completed",
   "findings": [
     {
@@ -91,39 +94,55 @@ kind produced a finding.
       "title": "Exported activity without permission",
       "severity": "medium",
       "confidence": "high",
+      "category": "manifest",
       "evidence": "AndroidManifest.xml: activity X exported=true",
       "recommendation": "Set exported=false or protect with a permission",
+      "references": ["MASVS-PLATFORM-1"],
       "redacted": true
     }
   ],
-  "coverage": {"tested": [...], "gaps": [...]},
+  "coverage": [
+    {"name": "Exported components", "status": "tested", "note": "4 activities reviewed"},
+    {"name": "Authenticated workflow", "status": "not_tested", "note": "no QA credentials"}
+  ],
+  "stdout": "",
+  "error": "",
   "authorization": "For authorized security testing only."
 }
 ```
 
-Every adapter returns this shape. `runner.py` validates it before persistence.
+`schema.py` defines and validates the shape; `store.py` redacts all free text before writing to
+SQLite (`results` and `findings` tables). Coverage statuses are `tested`, `not_tested`, `skipped`,
+`unavailable` or `gap` — a gap is never converted into a pass.
 
 ## 5. Native modules (built from scratch)
 
 | Domain | Module | Capability |
 |--------|--------|------------|
-| sast | `native/sast_manifest.py` | Parse binary AXML via aapt, flag exported components, backup, cleartext, debuggable, task hijacking |
-| sast | `native/sast_sources.py` | Rule-based scan of decompiled Java/smali for insecure APIs, logging, WebView, crypto |
-| sca | `native/sca.py` | Identify bundled SDKs from DEX/package prefixes and match a local CVE catalogue |
-| api | `native/api_inventory.py` | Derive endpoint inventory from captured flows, test auth/TLS/verb weaknesses locally |
-| cloud | `native/cloud.py` | Detect cloud SDK keys, bucket URLs, hardcoded endpoints, unsafe firebase config |
-| network | `native/network.py` | Analyse captured flows for cleartext, weak TLS, header hardening |
-| webappsec | `native/webappsec.py` | Offline analysis of captured HTTP responses for security headers / cookie flags |
-| manual | `native/manual.py` | Guided test steps, checklist state, evidence attachment, note capture |
-| automated | `native/automated.py` | Pipeline runner chaining modules in dependency order |
-| dast | `native/dast_runtime.py` | ADB-driven runtime state probes (root/debugger/flags) and app lifecycle |
-| interceptor | `native/interceptor.py` | mitmproxy process control, CA status, flow parsing and redaction |
+| sast | `native/sast_manifest.py` | aapt AXML tree: exported components, backup, cleartext, debuggable, task affinity, pin-set |
+| sast | `native/sast_sources.py` | Decompiled Java rules: WebView, TrustManager, HostnameVerifier, logging, crypto, SQL, PendingIntent |
+| dast | `native/dast_runtime.py` | Read-only ADB probes: boot state, version, ABI, root UID, debuggable, test-only packages; no forced gate values |
+| emulator | `native/emulator_ctl.py` | ADB binary/devices, boot/version/ABI/root; launch requests gated by `APKPT_EMULATOR_AUTO` |
+| sca | `native/sca.py` | SDK signatures and offline catalogue markers over DEX/JSON strings |
+| api | `native/api_inventory.py` | Endpoint inventory from redacted flows; sensitive endpoints without Authorization header; authenticated gap |
+| manual | `native/manual.py` | Checklist state persisted under `backend/storage/manual_sessions/` |
+| automated | `native/automated.py` | Queues modules in order through the shared job runner |
+| interceptor | `native/interceptor.py` | Capture/redaction inventory, residual-secret verification, proxy adapter status |
+| webappsec | `native/webappsec.py` | HSTS, X-Content-Type-Options, X-Frame-Options, CSP, Referrer-Policy and cookie flags |
+| network | `native/network.py` | Cleartext app flows, TLS versions/ciphers, weak parameters |
+| cloud | `native/cloud.py` | Cloud keys, bucket URLs and Firebase signatures; no live cloud validation |
+
+Shared helpers: `native/common.py` (APK/ADB/evidence/flow parsing) and `native/runner_bridge.py`
+(late binding to avoid an import cycle with `runner.py`).
 
 ## 6. Wrapped tools
 
 Existing metadata in `backend/storage/tools/meta/*.json` is the source of truth for paths/versions.
-Adapters never hardcode absolute paths; they read the meta file and fail visibly with an explicit
-"unavailable" row when a tool is missing (unavailable tools are never silently hidden).
+`wrappers/generic.py` serves every wrapped entry: it never hardcodes absolute paths, and tools
+without a meta file can be supplied explicitly via `APKPT_TOOL_<ID>`. Burp, Nmap, QARK, MobSF
+Dynamic and TrashDroid are manual/licensed/blocked and are never auto-executed. A missing meta file
+or executable produces a visible `unavailable` row with the reason — unavailable tools are never
+silently hidden.
 
 ## 7. Safety and authorization invariants
 
@@ -131,8 +150,8 @@ Adapters never hardcode absolute paths; they read the meta file and fail visibly
   boot changes. No Samsung/Knox conclusions from a generic AVD.
 - No live brute-force or third-party probing beyond app-generated traffic.
 - Redaction runs on every finding before persistence and before PDF generation.
-- `For authorized security testing only.` appears in every report, in the dashboard, and in the
-  terminal footer.
+- `For authorized security testing only.` appears in the workbench header and live-terminal footer,
+  in every generated report (body and page footer), in `TOOLS_README.md` and in the user guide.
 - Explicit gaps are always recorded; exhaustive "every vulnerability" is never claimed.
 - Unavailable / skipped / licensed tools are shown, never hidden.
 
@@ -146,4 +165,6 @@ shell auto-hide are left unchanged. No existing file is deleted or rewritten to 
 
 1. Working integrated FastAPI API + dashboard with all 11 domains.
 2. This architecture + runnable scaffolding.
-3. Full native/wrapped module code and regenerated consolidated PDF documentation.
+3. Full native/wrapped module code plus regenerated PDF documentation:
+   `UNIFIED_PLATFORM_USER_GUIDE.pdf` (focused guide) and `PLATFORM_DOCUMENTATION.pdf` (consolidated
+   README, tools reference, architecture and user guide).

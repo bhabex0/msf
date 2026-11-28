@@ -30,7 +30,8 @@ tools and untested areas are always shown as explicit rows — never hidden.
 
 - API: `/api/workbench/domains`, `/tools`, `/tools/{id}/run`, `/jobs/{id}`, `/findings`,
   `/coverage`, `/gaps`, `/report/build`, `/report/download`.
-- PDF deliverables: `UNIFIED_PLATFORM_USER_GUIDE.pdf` (documentation) and
+- PDF deliverables: `PLATFORM_DOCUMENTATION.pdf` (all docs consolidated),
+  `UNIFIED_PLATFORM_USER_GUIDE.pdf` (focused guide) and
   `backend/storage/reports/unified_workbench_report.pdf` (live coverage/findings).
 - Full design: `UNIFIED_PLATFORM_ARCHITECTURE.md`. Existing gates, routes, `TOOL_GROUPS`,
   colour map, port map 8000–8005 and dashboard defaults are unchanged.
