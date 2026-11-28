@@ -12,6 +12,22 @@ This is the companion guide to `README.md`. It explains:
 
 Research basis: OWASP MASVS v2.1, OWASP MASTG v2.0, OWASP MASWE, OWASP DevSecOps Guideline, OWASP API Security Top 10 2023, MobSF documentation, ZAP documentation, Semgrep/CodeQL documentation, CycloneDX/OWASP Dependency-Track guidance, and official tool repositories. Sources are listed at the end.
 
+## Unified workbench tool coverage
+
+`backend/app/unified/` adds a single registry of **11 domains / 26 tools** (12 native, 14 wrapped):
+
+- **Native (from scratch):** manifest attack-surface scanner, decompiled-source rule scanner, SDK/SCA
+  analyzer, cloud misconfiguration scanner, network/TLS analyzer, web response-hardening analyzer,
+  API endpoint inventory, flow capture/redaction controller, read-only runtime probe, emulator
+  controller, guided manual testing state, automated pipeline runner.
+- **Wrapped:** MobSF, APKHunt, APKLeaks, QARK (unavailable), APKiD, Frida, Drozer, TrashDroid,
+  MobSF Dynamic (unavailable), scrcpy, ZAP, mitmproxy, Burp Community (manual), Nmap (not installed).
+
+Wrapped adapters read `backend/storage/tools/meta/*.json` and never hardcode tool paths. Manual,
+licensed, blocked and missing tools produce visible `unavailable`/`skipped` rows with reasons.
+Open `http://127.0.0.1:8000/workbench` or see `UNIFIED_PLATFORM_USER_GUIDE.md` for the API, safety
+invariants and gap register.
+
 > **PKI scope note:** `keytool`, `openssl`, `apksigner` and local CA/keystore material are benign evidence-gathering and lab tooling. The platform's PKI support is **not** a malware, threat or exploit-detection engine. Exact PKI tool/certificate artifact strings and SHA-256 fingerprints are excluded from suspicious-string and entropy heuristics, and all `PKI` findings are informational and excluded from release-policy gates.
 
 > **Bluetooth scope note:** Bluetooth/BLE support is passive, informational evidence gathering only. The platform never performs a radio scan, pairing, bonding or any device modification. Bluetooth tool names and UUID-shaped values are excluded from suspicious-string and entropy heuristics, all `BLUETOOTH` findings carry an explicit non-malware disposition, and they are excluded from release-policy gates. Bluetooth tooling is **not** a malware, threat or exploit-detection engine.

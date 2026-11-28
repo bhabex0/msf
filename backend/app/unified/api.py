@@ -1,0 +1,125 @@
+"""Unified workbench API router — mounted non-destructively at /api/workbench.
+
+For authorized security testing only.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+
+from . import coverage as cov
+from . import reporting, runner
+from .registry import DOMAINS, TOOLS, get_tool, summary
+from .schema import AUTHORIZATION
+from .store import all_findings, get_result, list_results, stats
+
+router = APIRouter(prefix="/api/workbench", tags=["unified-workbench"])
+
+
+class RunRequest(BaseModel):
+    target: str = ""
+    options: dict[str, Any] = Field(default_factory=dict)
+
+
+class PipelineRequest(BaseModel):
+    tools: list[str] = Field(default_factory=list)
+    target: str = ""
+
+
+@router.get("/authorization")
+def authorization():
+    return {"notice": AUTHORIZATION}
+
+
+@router.get("/domains")
+def domains():
+    return {"domains": DOMAINS, "summary": summary(), "authorization": AUTHORIZATION}
+
+
+@router.get("/tools")
+def tools(domain: str | None = None):
+    items = TOOLS if not domain else [t for t in TOOLS if t.domain == domain]
+    if domain and not items:
+        raise HTTPException(404, f"unknown domain {domain!r}")
+    return {"tools": [t.to_dict() for t in items], "authorization": AUTHORIZATION}
+
+
+@router.post("/tools/{tool_id}/run")
+def run_tool(tool_id: str, body: RunRequest):
+    tool = get_tool(tool_id)
+    if not tool:
+        raise HTTPException(404, f"unknown tool {tool_id!r}")
+    job_id = runner.run_tool(tool_id, body.target, **body.options)
+    return {"job_id": job_id, "tool_id": tool_id, "status": "queued",
+            "authorization": AUTHORIZATION}
+
+
+@router.post("/pipeline/run")
+def run_pipeline(body: PipelineRequest):
+    if not body.tools:
+        raise HTTPException(400, "tools list must not be empty")
+    pipeline_id = runner.run_pipeline(body.tools, body.target)
+    return {"pipeline_id": pipeline_id, "status": "queued",
+            "authorization": AUTHORIZATION}
+
+
+@router.get("/jobs")
+def jobs():
+    return {"jobs": runner.list_jobs(), "authorization": AUTHORIZATION}
+
+
+@router.get("/jobs/{job_id}")
+def job(job_id: str):
+    record = runner.get_job(job_id)
+    if not record:
+        raise HTTPException(404, "unknown job")
+    if record.get("result_id"):
+        record["result"] = (get_result(int(record["result_id"])) or None)
+        if record["result"]:
+            record["result"] = record["result"].to_dict()
+    return {"job": record, "authorization": AUTHORIZATION}
+
+
+@router.get("/results")
+def results(domain: str | None = None, tool_id: str | None = None, limit: int = 200):
+    return {"results": list_results(domain, tool_id, limit), "authorization": AUTHORIZATION}
+
+
+@router.get("/findings")
+def findings(domain: str | None = None, severity: str | None = None):
+    return {"findings": all_findings(domain, severity), "authorization": AUTHORIZATION}
+
+
+@router.get("/coverage")
+def coverage():
+    return cov.matrix()
+
+
+@router.get("/gaps")
+def gaps():
+    return {"gaps": cov.gap_register(), "authorization": AUTHORIZATION}
+
+
+@router.get("/stats")
+def statistics():
+    return stats()
+
+
+@router.post("/report/build")
+def build_report():
+    try:
+        return reporting.build_pdf()
+    except Exception as exc:
+        raise HTTPException(500, f"report build failed: {type(exc).__name__}: {exc}")
+
+
+@router.get("/report/download")
+def download_report():
+    path = reporting.OUT
+    if not path.exists():
+        raise HTTPException(404, "no report built yet; call /report/build first")
+    return FileResponse(str(path), media_type="application/pdf",
+                        filename="unified_workbench_report.pdf")

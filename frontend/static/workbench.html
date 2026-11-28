@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Unified Mobile Security Workbench</title>
+<style>
+:root{--bg:#0b1120;--side:#0f172a;--panel:#131c31;--panel2:#18243c;--line:#24334f;--text:#e6edf7;--muted:#8b9bb4;--accent:#38bdf8;--crit:#f04438;--high:#f97066;--med:#fdb022;--low:#53b1fd;--green:#12b76a;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+header{padding:14px 20px;background:var(--side);border-bottom:1px solid var(--line);display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header h1{font-size:17px;margin:0}.auth{color:var(--med);font-size:12px;font-weight:600}.spacer{flex:1}
+button{font:inherit;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer}
+button:hover{border-color:var(--accent)}button.run{background:#1e3a8a;border-color:#3b82f6}button:disabled{opacity:.5;cursor:not-allowed}
+input{font:inherit;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 9px}
+.layout{display:grid;grid-template-columns:230px 1fr;min-height:calc(100vh - 54px)}
+aside{background:var(--side);border-right:1px solid var(--line);padding:14px;position:sticky;top:0;height:calc(100vh - 54px);overflow:auto}
+aside h3{font-size:12px;text-transform:uppercase;color:var(--muted);letter-spacing:.08em;margin:14px 0 6px}
+.nav{display:block;width:100%;text-align:left;margin:2px 0;background:transparent;border-color:transparent}
+.nav.active{background:var(--panel2);border-color:var(--accent);color:var(--accent)}
+main{padding:18px 22px;max-width:1200px}.view{display:none}.view.active{display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:13px}
+.card h2{font-size:15px;margin:0 0 4px}.card p{color:var(--muted);font-size:12px;margin:0 0 8px}
+.badge{font-size:10px;padding:2px 6px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);margin-right:4px;white-space:nowrap}
+.badge.native{color:var(--green)}.badge.wrapped{color:var(--accent)}.badge.off{color:var(--high)}
+.tool{display:flex;gap:6px;align-items:center;padding:5px 0;border-top:1px solid var(--line);font-size:12px;flex-wrap:wrap}
+.tool .nm{flex:1;min-width:120px}.tool .why{color:var(--med);font-size:11px;width:100%}
+table{border-collapse:collapse;width:100%;font-size:12px;background:var(--panel)}th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{background:var(--panel2);position:sticky;top:0}
+.sev-critical,.sev-high{color:var(--crit)}.sev-medium{color:var(--med)}.sev-low{color:var(--low)}.sev-informational{color:var(--muted)}
+pre{background:var(--panel);border:1px solid var(--line);padding:10px;border-radius:7px;overflow:auto;max-height:340px;font:12px/1.45 var(--mono)}
+footer{position:fixed;bottom:0;left:230px;right:0;background:rgba(11,17,32,.95);border-top:1px solid var(--line);padding:6px 22px;color:var(--muted);font-size:11px;display:flex;gap:12px}
+.msg{font-size:12px;color:var(--accent)}
+</style></head><body>
+<header><h1> Unified Mobile Security Workbench</h1><span class="auth">For authorized security testing only</span><span class="spacer"></span>
+<label>Target: <input id="target" placeholder="com.example.app or APK path" size="34"></label>
+<button onclick="loadAll()">Refresh</button><button class="run" onclick="buildReport()">Build PDF report</button></header>
+<div class="layout"><aside>
+<h3>Views</h3><button class="nav active" data-v="domains" onclick="show('domains')">Domains &amp; tools</button>
+<button class="nav" data-v="findings" onclick="show('findings')">Findings</button>
+<button class="nav" data-v="coverage" onclick="show('coverage')">Coverage &amp; gaps</button>
+<button class="nav" data-v="jobs" onclick="show('jobs')">Jobs</button>
+<button class="nav" data-v="terminal" onclick="show('terminal')">Live terminal</button>
+<h3>Domains</h3><div id="domainNav"></div>
+</aside><main>
+<div class="msg" id="msg"></div>
+<section class="view active" id="v-domains"><div class="grid" id="domainCards"></div></section>
+<section class="view" id="v-findings"><h2>Findings</h2><div id="findings"></div></section>
+<section class="view" id="v-coverage"><h2>Coverage</h2><div id="coverage"></div><h2>Gap register</h2><div id="gaps"></div></section>
+<section class="view" id="v-jobs"><h2>Jobs</h2><button onclick="loadJobs()">Refresh jobs</button><div id="jobs"></div></section>
+<section class="view" id="v-terminal"><h2>Live terminal</h2><pre id="term">For authorized security testing only.
+Ready. Run a tool to stream job output here.
+</pre></section>
+</main></div>
+<footer><span>For authorized security testing only</span><span id="status"></span></footer>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+async function api(path,opts){const r=await fetch('/api/workbench'+path,opts);if(!r.ok)throw new Error(r.status+' '+(await r.text()).slice(0,200));return r.json()}
+function log(t){$('term').textContent+=t+'\n';$('term').scrollTop=$('term').scrollHeight}
+function show(v){document.querySelectorAll('.view').forEach(x=>x.classList.remove('active'));$('v-'+v).classList.add('active');document.querySelectorAll('.nav').forEach(x=>x.classList.toggle('active',x.dataset.v===v))}
+let domains=[],tools=[];
+async function loadDomains(){
+ const d=await api('/domains');domains=d.domains;
+ $('domainNav').innerHTML=domains.map(x=>`<button class="nav" onclick="filterDomain('${x.id}')">${esc(x.name)}</button>`).join('');
+ const t=await api('/tools');tools=t.tools;
+ renderCards('all');
+}
+function renderCards(domain){
+ const list=domain==='all'?tools:tools.filter(t=>t.domain===domain);
+ $('domainCards').innerHTML=domains.filter(d=>domain==='all'||d.id===domain).map(d=>{
+  const ts=list.filter(t=>t.domain===d.id);
+  return `<div class="card" style="border-top:3px solid ${d.color}"><h2>${esc(d.name)}</h2><p>${esc(d.description)}</p>
+  ${ts.map(t=>`<div class="tool"><span class="badge ${t.execution}">${t.execution}</span>
+   <span class="nm">${esc(t.name)}${t.available?'':' <span class="badge off">unavailable</span>'}</span>
+   <button class="run" ${t.available?'':'disabled'} onclick="runTool('${t.id}')">Run</button>
+   ${t.note?`<span class="why">${esc(t.note)}</span>`:''}</div>`).join('')}</div>`}).join('');
+}
+function filterDomain(d){renderCards(d);show('domains')}
+async function runTool(id){
+ try{const r=await api('/tools/'+id+'/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target:$('target').value||'',options:{}})});
+ $('msg').textContent='Queued '+id+' as '+r.job_id;log('[queued] '+id+' job='+r.job_id);poll(r.job_id)}catch(e){log('[error] '+e.message)}
+}
+function poll(jid){const iv=setInterval(async()=>{try{const r=await api('/jobs/'+jid);const j=r.job;
+ log('['+j.status+'] '+j.tool_id+(j.error?' '+j.error:''));if(['completed','failed','unavailable','skipped','error','submitted'].includes(j.status)){clearInterval(iv);loadFindings();loadCoverage()}}catch(e){log('[error] '+e.message);clearInterval(iv)}},1400)}
+async function loadFindings(){const r=await api('/findings');const f=r.findings;
+ $('findings').innerHTML=f.length?`<table><tr><th>ID</th><th>Severity</th><th>Title</th><th>Evidence</th><th>Recommendation</th></tr>
+ ${f.map(x=>`<tr><td>${esc(x.finding_id)}</td><td class="sev-${esc(x.severity)}">${esc(x.severity)}</td><td>${esc(x.title)}</td><td>${esc(x.evidence)}</td><td>${esc(x.recommendation)}</td></tr>`).join('')}</table>`:'<p>No findings recorded yet. Run a tool.</p>'}
+async function loadCoverage(){const c=await api('/coverage');
+ $('coverage').innerHTML='<table><tr><th>Domain</th><th>Tools</th><th>Native</th><th>Wrapped</th><th>Tested</th><th>Gap</th><th>Skip</th><th>Unavailable</th></tr>'+
+ c.domains.map(d=>{const s=d.status_counts;return `<tr><td>${esc(d.id)}</td><td>${d.tools}</td><td>${d.native}</td><td>${d.wrapped}</td><td>${s.tested||0}</td><td>${s.gap||0}</td><td>${s.skipped||0}</td><td>${s.unavailable||0}</td></tr>`}).join('')+'</table>';
+ const g=await api('/gaps');$('gaps').innerHTML='<table><tr><th>Domain</th><th>Item</th><th>Status</th><th>Reason</th></tr>'+g.gaps.map(x=>`<tr><td>${esc(x.domain)}</td><td>${esc(x.tool)}</td><td>${esc(x.status)}</td><td>${esc(x.note)}</td></tr>`).join('')+'</table>'}
+async function loadJobs(){const r=await api('/jobs');
+ $('jobs').innerHTML='<table><tr><th>Job</th><th>Tool</th><th>Domain</th><th>Status</th><th>Target</th><th>Error</th></tr>'+r.jobs.map(j=>`<tr><td>${esc(j.id)}</td><td>${esc(j.tool_id)}</td><td>${esc(j.domain||'')}</td><td>${esc(j.status)}</td><td>${esc(j.target||'')}</td><td>${esc(j.error||'')}</td></tr>`).join('')+'</table>'}
+async function buildReport(){try{const r=await api('/report/build',{method:'POST'});
+ $('msg').textContent='PDF built: '+r.path;log('[report] '+r.path+' pages='+r.pages+' bytes='+r.bytes+' residual='+r.residual_secret_hits);
+ const a=document.createElement('a');a.href='/api/workbench/report/download';a.click()}catch(e){log('[error] '+e.message)}}
+async function loadAll(){try{await loadDomains();await loadFindings();await loadCoverage();await loadJobs();$('status').textContent='connected'}catch(e){$('status').textContent='offline';log('[error] '+e.message)}}
+loadAll();setInterval(()=>{if($('v-terminal').classList.contains('active'))loadJobs()},5000);
+</script></body></html>

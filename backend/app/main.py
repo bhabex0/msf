@@ -31,6 +31,7 @@ from .scanner.lab import (
 from .scanner.pipeline import run_scan
 from .scanner.tools import probe_tools
 from .scanner.toolchain import probe_toolchain
+from .unified.api import router as workbench_router  # additive 11-domain workbench
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("apkpt")
@@ -799,6 +800,19 @@ def remove_scan(scan_id: str, actor: str = Depends(auth.require_auth)) -> dict:
 @app.get("/tools/dashboard", response_class=HTMLResponse)
 def installed_dashboard() -> HTMLResponse:
     return HTMLResponse(tool_manager.installed_dashboard_html())
+
+
+# --- Unified 11-domain workbench (additive; existing routes/gates untouched) ---
+app.include_router(workbench_router)
+
+
+@app.get("/workbench", response_class=HTMLResponse, include_in_schema=False)
+def workbench_dashboard() -> HTMLResponse:
+    """Single dashboard for all 11 pentest domains."""
+    page = Path(__file__).resolve().parent.parent.parent / "frontend" / "static" / "workbench.html"
+    if not page.exists():
+        raise HTTPException(404, "workbench dashboard asset missing")
+    return HTMLResponse(page.read_text(encoding="utf-8"))
 
 
 # The zero-dependency static dashboard is the active UI by default. The React

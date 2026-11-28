@@ -19,6 +19,22 @@ Everything works with just Python installed. External tools (apktool, jadx, aapt
 
 See **[TOOLS_README.md](TOOLS_README.md)** for the full tools/techniques reference: advanced SAST/DAST/IAST/SCA, SBOM/VEX, Android and iOS workflows, official sources, and practical commands for every curated tool.
 
+## Unified Mobile Security Workbench (11 domains)
+
+A single additive layer and dashboard at **http://127.0.0.1:8000/workbench** now covers every
+domain used in a mobile pentest: SAST, DAST, emulator/device lab, SCA, API, manual testing,
+automated testing, interception proxy, web app security, network and cloud. Each domain contains
+**native from-scratch modules** plus **wrapped adapters** for installed tools (MobSF, Frida,
+Drozer, ZAP, Burp Community, mitmproxy, APKHunt, APKLeaks, APKiD, RMS). Unavailable/licensed
+tools and untested areas are always shown as explicit rows — never hidden.
+
+- API: `/api/workbench/domains`, `/tools`, `/tools/{id}/run`, `/jobs/{id}`, `/findings`,
+  `/coverage`, `/gaps`, `/report/build`, `/report/download`.
+- PDF deliverables: `UNIFIED_PLATFORM_USER_GUIDE.pdf` (documentation) and
+  `backend/storage/reports/unified_workbench_report.pdf` (live coverage/findings).
+- Full design: `UNIFIED_PLATFORM_ARCHITECTURE.md`. Existing gates, routes, `TOOL_GROUPS`,
+  colour map, port map 8000–8005 and dashboard defaults are unchanged.
+
 ---
 
 ## Quick start

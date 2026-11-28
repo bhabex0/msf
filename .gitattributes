@@ -1,0 +1,2 @@
+# Generated PDF deliverables must be stored byte-for-byte (no CRLF rewriting).
+*.pdf -text
