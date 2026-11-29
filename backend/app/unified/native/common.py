@@ -22,6 +22,9 @@ SDK = TOOLS / "android-sdk"
 PLATFORM_TOOLS = SDK / "platform-tools"
 BUILD_TOOLS = SDK / "build-tools"
 
+CAPTURE_RAW = "capture.mitm"
+CAPTURE_REDACTED = "http_capture_redacted.txt"
+
 
 def _first_existing(paths: Iterable[Path]) -> Path | None:
     for p in paths:
@@ -160,4 +163,5 @@ def parse_flows(path: Path) -> list[dict]:
 
 
 def evidence_dir() -> Path:
-    return STORAGE / "reports" / "evidence" / "evidence"
+    configured = os.environ.get("APKPT_EVIDENCE_DIR", "").strip()
+    return Path(configured) if configured else STORAGE / "reports" / "evidence"

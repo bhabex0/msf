@@ -82,7 +82,7 @@ PATTERNS: dict[str, dict[str, Any]] = {
     },
     "phi_indicator": {
         "severity": "info", "category": "HIPAA/PHI",
-        "regex": r"(?i)(patient|medical|diagnos|prescription|clinical|hipaa|\bphi\b|health\s?record|\bmrn\b|\bssn\b|date\s?of\s?birth|\bdob\b|medication|clinical)",
+        "regex": r"(?i)(patient|medical|diagnos|prescription|clinical|hipaa|\bphi\b|health\s?record|\bmrn\b|\bssn\b|date\s?of\s?birth|\bdob\b|medication)",
         "note": "PHI/clinical terminology; review logging, storage and transport.",
     },
     "logging_sensitive": {

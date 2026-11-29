@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 
 from ..registry import Tool
 from ..schema import Finding, ToolResult
-from .common import evidence_dir, parse_flows
+from .common import CAPTURE_REDACTED, evidence_dir, parse_flows
 
 SENSITIVE_PATH = re.compile(r"(?i)(patient|phi|health|medical|account|token|auth|admin|config)")
 
@@ -20,7 +20,7 @@ SENSITIVE_PATH = re.compile(r"(?i)(patient|phi|health|medical|account|token|auth
 def run(target: str = "", tool: Tool | None = None, options: dict | None = None) -> ToolResult:
     options = options or {}
     res = ToolResult("native_api_inventory", "api", "native", target=target)
-    path = Path(options["capture"]) if options.get("capture") else (evidence_dir() / "http_capture_redacted.txt")
+    path = Path(options["capture"]) if options.get("capture") else (evidence_dir() / CAPTURE_REDACTED)
     flows = parse_flows(path)
     if not flows:
         res.status = "skipped"

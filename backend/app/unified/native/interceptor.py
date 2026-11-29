@@ -10,15 +10,15 @@ from pathlib import Path
 from ..redaction import redact, redaction_hits
 from ..registry import Tool
 from ..schema import Finding, ToolResult
-from .common import evidence_dir
+from .common import CAPTURE_RAW, CAPTURE_REDACTED, evidence_dir
 
 
 def run(target: str = "", tool: Tool | None = None, options: dict | None = None) -> ToolResult:
     options = options or {}
     res = ToolResult("native_interceptor", "interceptor", "native", target=target)
     ev = evidence_dir()
-    raw = ev / "capture.mitm"
-    red = ev / "http_capture_redacted.txt"
+    raw = ev / CAPTURE_RAW
+    red = ev / CAPTURE_REDACTED
 
     res.cover("Capture file", "tested" if raw.exists() else "gap",
               f"{raw.name}: {raw.stat().st_size if raw.exists() else 0} bytes")

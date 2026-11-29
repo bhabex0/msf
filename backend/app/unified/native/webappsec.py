@@ -9,7 +9,7 @@ from pathlib import Path
 
 from ..registry import Tool
 from ..schema import Finding, ToolResult
-from .common import evidence_dir, parse_flows
+from .common import CAPTURE_REDACTED, evidence_dir, parse_flows
 
 SECURITY_HEADERS = {
     "strict-transport-security": ("high", "Missing HSTS on an HTTPS response."),
@@ -23,7 +23,7 @@ SECURITY_HEADERS = {
 def run(target: str = "", tool: Tool | None = None, options: dict | None = None) -> ToolResult:
     options = options or {}
     res = ToolResult("native_webappsec", "webappsec", "native", target=target)
-    path = Path(options["capture"]) if options.get("capture") else (evidence_dir() / "http_capture_redacted.txt")
+    path = Path(options["capture"]) if options.get("capture") else (evidence_dir() / CAPTURE_REDACTED)
     flows = parse_flows(path)
     if not flows:
         res.status = "skipped"

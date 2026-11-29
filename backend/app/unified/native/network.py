@@ -9,7 +9,7 @@ from pathlib import Path
 
 from ..registry import Tool
 from ..schema import Finding, ToolResult
-from .common import evidence_dir, parse_flows
+from .common import CAPTURE_REDACTED, evidence_dir, parse_flows
 
 WEAK_TLS = re.compile(r"TLSv1(\.0|\.1)\b|SSLv[23]", re.I)
 WEAK_CIPHER = re.compile(r"RC4|DES|EXPORT|NULL|MD5", re.I)
@@ -18,7 +18,7 @@ WEAK_CIPHER = re.compile(r"RC4|DES|EXPORT|NULL|MD5", re.I)
 def run(target: str = "", tool: Tool | None = None, options: dict | None = None) -> ToolResult:
     options = options or {}
     res = ToolResult("native_network", "network", "native", target=target)
-    path = Path(options["capture"]) if options.get("capture") else (evidence_dir() / "http_capture_redacted.txt")
+    path = Path(options["capture"]) if options.get("capture") else (evidence_dir() / CAPTURE_REDACTED)
     flows = parse_flows(path)
     if not flows:
         res.status = "skipped"

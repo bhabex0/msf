@@ -117,6 +117,7 @@ These defaults are intentional:
 | `APKPT_TOOL_MANAGER` | `0` | Install/update/pull jobs must be explicitly enabled |
 | `APKPT_BROWSER_OPEN` | `0` | Server-side browser/MobSF opening must be explicitly enabled |
 | `APKPT_BLUETOOTH_LAB` | `0` | Optional read-only probe of local Bluetooth tool availability |
+| `APKPT_EVIDENCE_DIR` | `backend/storage/reports/evidence` | Generic directory for redacted capture evidence used by workbench tools |
 | `APKPT_DAST_LIVE` | `0` | Workbench advanced DAST replays bounded Intents only on an emulator; no install/uninstall, proxy or CA changes |
 | `APKPT_WEB_UI` | `static` | `react` serves the built React app; the static dashboard is active by default |
 
@@ -347,7 +348,7 @@ The platform is reachable at `http://127.0.0.1:8000/`. A local helper, `backend/
 & 'C:\Users\bhabe\Documents\PROJECTS\apk-pentest-platform\backend\storage\tools\start_lab_tools.ps1'
 ```
 
-The helper does not launch or stop an emulator, install an APK, attach a device proxy, install a CA, or touch radio/firmware/bootloader/BIOS state. APKHunt's `fcntl.py` shim and `os.fchmod` fallback are local Windows compatibility changes to the staged copy only. Verification evidence and install logs are under `backend/storage/reports/evidence/evidence/tool_verification/`.
+The helper does not launch or stop an emulator, install an APK, attach a device proxy, install a CA, or touch radio/firmware/bootloader/BIOS state. APKHunt's `fcntl.py` shim and `os.fchmod` fallback are local Windows compatibility changes to the staged copy only. Verification evidence and install logs are under `backend/storage/reports/evidence/tool_verification/` (override the directory with `APKPT_EVIDENCE_DIR`).
 
 MobSF supports rooted Android VMs up to API 30 and, from v4.6.0, Frida Gadget mode for non-rooted/newer Android 5.0+ targets. For Docker with a host ADB server, restrict port `5037` to the Docker host.
 

@@ -175,7 +175,7 @@ Manual/licensed tools (Burp, Nmap, QARK, MobSF Dynamic, TrashDroid) are never au
 
 ## 7. Known gaps
 
-Authenticated target app APIs, session timeout/logout, PHI handling, server-side authorization/audit logs,
+Authenticated target-application APIs, session timeout/logout, PHI handling, server-side authorization/audit logs,
 real Samsung/Knox behaviour, BLE/Wi-Fi/NFC/USB OTA capture, client-side CT enforcement through a
 terminating proxy, licensed tools (HCL AppScan, Burp Pro, ReC Manager), and live cloud validation
 are not tested. SCA licensing, dependency scope/edges, runtime-downloaded plugins and forced

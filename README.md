@@ -280,6 +280,7 @@ All settings are environment variables with sensible defaults:
 | Variable | Default | Meaning |
 |---|---|---|
 | `APKPT_STORAGE_DIR` | `backend/storage` | Where uploads, records, reports, exports and the audit log are stored |
+| `APKPT_EVIDENCE_DIR` | `backend/storage/reports/evidence` | Generic directory for redacted capture evidence used by workbench API/network/web tools |
 | `APKPT_MAX_UPLOAD_MB` | `250` | Upload size limit |
 | `APKPT_ENABLE_SAST` / `_SCA` / `_DAST` / `_ADVANCED` | `1` | Toggle engines |
 | `APKPT_SCA_ONLINE` | `1` | Query OSV.dev (failures ignored) |
