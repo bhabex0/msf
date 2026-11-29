@@ -14,7 +14,8 @@ from . import coverage as cov
 from . import reporting, runner
 from .registry import DOMAINS, TOOLS, get_tool, summary
 from .schema import AUTHORIZATION
-from .store import all_findings, get_result, list_results, stats
+from .store import all_coverage, all_findings, get_result, list_results, stats
+from .wrappers.generic import status as wrapped_status
 
 router = APIRouter(prefix="/api/workbench", tags=["unified-workbench"])
 
@@ -45,6 +46,15 @@ def tools(domain: str | None = None):
     if domain and not items:
         raise HTTPException(404, f"unknown domain {domain!r}")
     return {"tools": [t.to_dict() for t in items], "authorization": AUTHORIZATION}
+
+
+@router.get("/tools/status")
+def tool_status(domain: str | None = None):
+    """Resolved configuration status for every wrapped tool (never hides gaps)."""
+    items = [t for t in TOOLS if t.execution == "wrapped"]
+    if domain:
+        items = [t for t in items if t.domain == domain]
+    return {"tools": [wrapped_status(t) for t in items], "authorization": AUTHORIZATION}
 
 
 @router.post("/tools/{tool_id}/run")
@@ -86,6 +96,14 @@ def job(job_id: str):
 @router.get("/results")
 def results(domain: str | None = None, tool_id: str | None = None, limit: int = 200):
     return {"results": list_results(domain, tool_id, limit), "authorization": AUTHORIZATION}
+
+
+@router.get("/steps")
+def steps(domain: str | None = None, limit: int = 500):
+    rows = all_coverage(limit)
+    if domain:
+        rows = [r for r in rows if r["domain"] == domain]
+    return {"steps": rows, "authorization": AUTHORIZATION}
 
 
 @router.get("/findings")

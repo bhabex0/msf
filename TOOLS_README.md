@@ -23,10 +23,15 @@ Research basis: OWASP MASVS v2.1, OWASP MASTG v2.0, OWASP MASWE, OWASP DevSecOps
 - **Wrapped:** MobSF, APKHunt, APKLeaks, QARK (unavailable), APKiD, Frida, Drozer, TrashDroid,
   MobSF Dynamic (unavailable), scrcpy, ZAP, mitmproxy, Burp Community (manual), Nmap (not installed).
 
-Wrapped adapters read `backend/storage/tools/meta/*.json` and never hardcode tool paths. Manual,
-licensed, blocked and missing tools produce visible `unavailable`/`skipped` rows with reasons.
-Open `http://127.0.0.1:8000/workbench` or see `UNIFIED_PLATFORM_USER_GUIDE.md` for the API, safety
-invariants and gap register.
+Wrapped adapters read `backend/storage/tools/meta/*.json` and never hardcode tool paths. When a
+meta file marks a tool as a Python package, the console script is discovered from the active
+interpreter's `Scripts` directory or `PATH`; missing executables and missing configuration produce
+visible `unavailable` rows with reasons instead of false availability. Manual, licensed, blocked and
+missing tools remain visible as `unavailable`/`skipped` rows. By default the adapter reports
+readiness; `options.execute=true` runs a safe version probe and `options.scan=true` runs verified
+non-interactive scans (APKLeaks, APKiD) for a supplied APK. Open
+`http://127.0.0.1:8000/workbench` (also linked from the default dashboard) or see
+`UNIFIED_PLATFORM_USER_GUIDE.md` for the API, safety invariants and gap register.
 
 > **PKI scope note:** `keytool`, `openssl`, `apksigner` and local CA/keystore material are benign evidence-gathering and lab tooling. The platform's PKI support is **not** a malware, threat or exploit-detection engine. Exact PKI tool/certificate artifact strings and SHA-256 fingerprints are excluded from suspicious-string and entropy heuristics, and all `PKI` findings are informational and excluded from release-policy gates.
 

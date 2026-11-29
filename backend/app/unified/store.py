@@ -54,6 +54,7 @@ def init_db() -> None:
                 title TEXT NOT NULL,
                 evidence TEXT NOT NULL,
                 recommendation TEXT NOT NULL,
+                research_refs TEXT NOT NULL DEFAULT '[]',
                 redacted INTEGER NOT NULL DEFAULT 1,
                 authorization TEXT NOT NULL,
                 FOREIGN KEY(result_id) REFERENCES results(id)
@@ -61,6 +62,9 @@ def init_db() -> None:
             CREATE INDEX IF NOT EXISTS idx_findings_severity ON findings(severity);
             """
         )
+        cols = {r["name"] for r in con.execute("PRAGMA table_info(findings)")}
+        if "research_refs" not in cols:
+            con.execute("ALTER TABLE findings ADD COLUMN research_refs TEXT NOT NULL DEFAULT '[]'")
 
 
 def save_result(result: ToolResult) -> int:
@@ -86,10 +90,11 @@ def save_result(result: ToolResult) -> int:
         result_id = cur.lastrowid
         for f in clean["findings"]:
             con.execute(
-                "INSERT INTO findings(result_id,finding_id,domain,severity,title,evidence,recommendation,redacted,authorization) "
-                "VALUES(?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO findings(result_id,finding_id,domain,severity,title,evidence,recommendation,research_refs,redacted,authorization) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?)",
                 (result_id, f["id"], clean["domain"], f["severity"], f["title"],
-                 f["evidence"], f["recommendation"], 1, AUTHORIZATION),
+                 f["evidence"], f["recommendation"],
+                 json.dumps(f.get("references", [])), 1, AUTHORIZATION),
             )
     return int(result_id)
 
@@ -119,7 +124,7 @@ def list_results(domain: str | None = None, tool_id: str | None = None,
 
 def all_findings(domain: str | None = None, severity: str | None = None) -> list[dict[str, Any]]:
     init_db()
-    q = ("SELECT finding_id,domain,severity,title,evidence,recommendation,redacted "
+    q = ("SELECT finding_id,domain,severity,title,evidence,recommendation,research_refs,redacted "
          "FROM findings WHERE 1=1")
     args: list[Any] = []
     if domain:
@@ -133,7 +138,33 @@ def all_findings(domain: str | None = None, severity: str | None = None) -> list
         rows = [dict(r) for r in con.execute(q, args).fetchall()]
     for r in rows:
         r["redacted"] = bool(r["redacted"])
+        try:
+            r["references"] = json.loads(r.pop("research_refs", "[]") or "[]")
+        except Exception:
+            r["references"] = []
     return rows
+
+
+def all_coverage(limit: int = 500) -> list[dict[str, Any]]:
+    """Flatten every persisted coverage step into one row per (tool, step)."""
+    init_db()
+    with _LOCK, _connect() as con:
+        rows = con.execute(
+            "SELECT id,tool_id,domain,status,payload FROM results ORDER BY id DESC LIMIT ?",
+            (limit,)).fetchall()
+    steps: list[dict[str, Any]] = []
+    for row in rows:
+        try:
+            payload = json.loads(row["payload"])
+        except Exception:
+            continue
+        for item in payload.get("coverage", []):
+            steps.append({
+                "result_id": row["id"], "tool_id": row["tool_id"], "domain": row["domain"],
+                "tool_status": row["status"], "name": item.get("name", ""),
+                "status": item.get("status", ""), "note": item.get("note", ""),
+            })
+    return steps
 
 
 def stats() -> dict[str, Any]:

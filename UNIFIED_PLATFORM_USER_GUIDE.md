@@ -26,6 +26,7 @@ claimed.
 ```bash
 python run.py --port 8000
 # open http://127.0.0.1:8000/workbench
+# or click "Unified security workbench" in the default dashboard sidebar
 ```
 
 If the lab web tools are needed, run `backend\storage\tools\start_lab_tools.ps1` separately. The
@@ -75,10 +76,17 @@ workbench does not start services merely by opening URLs.
 
 ### 3.2 Wrapped tool behaviour
 
-By default the generic adapter reports readiness, configured URL and version; it does not execute a
-tool. `options.execute=true` runs a safe version probe for tools that support one. Manual/licensed
-tools (Burp, Nmap, QARK, MobSF Dynamic, TrashDroid) are never auto-executed. Missing executables and
-missing metadata produce explicit `unavailable` rows.
+Paths come from `backend/storage/tools/meta/*.json`. If a meta file marks a Python package, the
+console script is discovered from the active interpreter's `Scripts` directory or `PATH`; an explicit
+`APKPT_TOOL_<ID>` override is also accepted. Tools without a path or console script are shown as
+`unavailable` with a missing-configuration reason — they are never silently labelled available.
+`GET /tools/status` exposes the resolved availability, executable and reason for every wrapped tool.
+
+By default the adapter reports readiness, configured URL and version; it does not execute a tool.
+`options.execute=true` runs a safe version probe for tools that support one and
+`options.scan=true` runs verified non-interactive scans for APKLeaks and APKiD against the supplied
+APK. `options.command` accepts an explicit argv for any other operator-approved invocation.
+Manual/licensed tools (Burp, Nmap, QARK, MobSF Dynamic, TrashDroid) are never auto-executed.
 
 ## 4. API reference (all under `/api/workbench`)
 
@@ -87,11 +95,13 @@ missing metadata produce explicit `unavailable` rows.
 | GET | `/authorization` | Authorization notice |
 | GET | `/domains` | 11 domains plus registry summary |
 | GET | `/tools?domain=` | Tool inventory, native/wrapped, availability |
+| GET | `/tools/status?domain=` | Resolved wrapped-tool executable, availability and gap reasons |
 | POST | `/tools/{id}/run` | Queue a tool; returns `job_id` |
 | POST | `/pipeline/run` | Queue an ordered list of tools |
 | GET | `/jobs`, `/jobs/{id}` | Job status and stored result |
 | GET | `/results` | Result rows with status |
-| GET | `/findings?domain=&severity=` | Normalised findings |
+| GET | `/findings?domain=&severity=` | Normalised findings with research references |
+| GET | `/steps?domain=&limit=` | Every persisted tested step/coverage row |
 | GET | `/coverage` | Coverage matrix per domain |
 | GET | `/gaps` | Explicit gap register |
 | GET | `/stats` | Store statistics |
@@ -105,9 +115,11 @@ missing metadata produce explicit `unavailable` rows.
 
 - authorization notice in the document and in the page footer;
 - 11-domain coverage table with tested/gap/skip/unavailable counts;
-- findings by severity;
+- every tool execution with status, timing, finding count and error/skip reason;
+- every tested-step row with its status and note;
+- findings by severity and the research basis (OWASP MASVS/MASTG/ASVS/API Top 10);
 - gap register (never hidden);
-- detailed findings with evidence and recommendations;
+- detailed findings with evidence, recommendations and research references;
 - automatic redaction verification (residual pattern count must be 0).
 
 ## 6. Safety invariants

@@ -1,6 +1,9 @@
 """Smoke-test the unified 11-domain workbench end to end.
 
 For authorized security testing only.
+
+Checks the API, async execution, visible wrapped-tool configuration gaps, dashboard
+discoverability, tested-step exposure and the required PDF report sections.
 """
 from __future__ import annotations
 
@@ -18,6 +21,16 @@ from app.unified import registry, reporting  # noqa: E402
 from app.unified.schema import AUTHORIZATION  # noqa: E402
 
 
+def wait_for_job(client: TestClient, job_id: str) -> str:
+    status = "submitted"
+    for _ in range(50):
+        status = client.get(f"/api/workbench/jobs/{job_id}").json()["job"]["status"]
+        if status in {"completed", "failed", "skipped", "unavailable", "error"}:
+            break
+        time.sleep(0.1)
+    return status
+
+
 def main() -> int:
     client = TestClient(app)
     checks: list[tuple[str, bool]] = []
@@ -28,23 +41,50 @@ def main() -> int:
     checks.append(("both execution models",
                    registry.summary()["native"] > 0 and registry.summary()["wrapped"] > 0))
 
-    for path in ("/api/workbench/domains", "/api/workbench/tools", "/api/workbench/coverage",
-                 "/api/workbench/gaps", "/api/workbench/stats", "/workbench"):
+    for path in ("/api/workbench/domains", "/api/workbench/tools",
+                 "/api/workbench/tools/status", "/api/workbench/coverage",
+                 "/api/workbench/gaps", "/api/workbench/steps",
+                 "/api/workbench/stats", "/workbench"):
         checks.append((f"GET {path}", client.get(path).status_code == 200))
 
+    index_html = client.get("/").text
+    checks.append(("dashboard links to workbench", 'href="/workbench"' in index_html))
+    workbench_html = client.get("/workbench").text
+    checks.append(("workbench shows test steps view", 'id="v-steps"' in workbench_html))
+
+    status_rows = client.get("/api/workbench/tools/status").json()["tools"]
+    by_id = {r["id"]: r for r in status_rows}
+    checks.append(("wrapped status covers registry",
+                   len(status_rows) == registry.summary()["wrapped"]))
+    checks.append(("unavailable rows explain why",
+                   all(r["available"] or r["reason"] for r in status_rows)))
+    checks.append(("available rows have executables",
+                   all((not r["available"]) or r["executable"] for r in status_rows)))
+    checks.append(("manual tools remain visible",
+                   sum(1 for r in status_rows if r["manual"]) >= 3))
+    checks.append(("unavailable tools remain visible",
+                   sum(1 for r in status_rows if not r["available"]) >= 2))
+    for tool_id in ("apkleaks", "apkid"):
+        row = by_id.get(tool_id, {})
+        checks.append((f"{tool_id} console script resolved", bool(row.get("executable"))))
+
     job = client.post("/api/workbench/tools/native_network/run", json={"target": ""}).json()
-    for _ in range(50):
-        status = client.get(f"/api/workbench/jobs/{job['job_id']}").json()["job"]["status"]
-        if status in {"completed", "failed", "skipped", "unavailable"}:
-            break
-        time.sleep(0.1)
+    status = wait_for_job(client, job["job_id"])
     checks.append(("async tool run", status in {"completed", "skipped"}))
     checks.append(("findings endpoint", client.get("/api/workbench/findings").status_code == 200))
+    steps = client.get("/api/workbench/steps").json()["steps"]
+    checks.append(("tested steps persisted", len(steps) > 0))
 
     report = client.post("/api/workbench/report/build").json()
     checks.append(("PDF built", report.get("pages", 0) >= 1))
     checks.append(("authorization in PDF", report.get("auth_hits", 0) >= 1))
     checks.append(("redaction verified", report.get("residual_secret_hits") == 0))
+    checks.append(("report includes tested steps", report.get("tested_steps", 0) > 0))
+    pdf_text = reporting._pdf_text(Path(report["path"]).read_bytes())
+    for marker in ("Tool executions and outcomes", "Tested steps and coverage rows",
+                   "Gap register", "Detailed findings", "Redaction verification",
+                   "Research basis", "References are shown per finding"):
+        checks.append((f"PDF section: {marker}", marker in pdf_text))
     download = client.get("/api/workbench/report/download")
     checks.append(("PDF download", download.status_code == 200))
 

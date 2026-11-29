@@ -42,17 +42,19 @@ kind produced a finding.
 ┌─────────────────────────────────────────────────────────────┐
 │ Dashboard: /workbench (additive static SPA; React source     │
 │ preserved but not used by this view)                        │
-│  - 11 domain cards, tool inventory, run controls            │
-│  - findings table, gap register, report download           │
+│  - 11 domain cards, tool inventory/config status, controls  │
+│  - findings, tested steps, gap register, report download    │
+│  - linked from the default dashboard sidebar                │
 │  - authorization notice in header and terminal footer      │
 └───────────────────────────┬─────────────────────────────────┘
                             │ REST
 ┌───────────────────────────▼─────────────────────────────────┐
 │ Unified API (FastAPI router, mounted at /api/workbench)     │
-│  GET  /domains | /tools?domain= | /jobs | /results          │
-│  POST /tools/{id}/run | /pipeline/run        -> job         │
-│  GET  /jobs/{id} | /findings | /coverage | /gaps | /stats   │
-│  POST /report/build | GET /report/download    -> PDF        │
+│  GET  /domains | /tools?domain= | /tools/status              │
+│  POST /tools/{id}/run | /pipeline/run        -> job          │
+│  GET  /jobs/{id} | /results | /steps | /findings             │
+│  GET  /coverage | /gaps | /stats                             │
+│  POST /report/build | GET /report/download    -> PDF         │
 └───────────────────────────┬─────────────────────────────────┘
                             │
 ┌───────────────────────────▼─────────────────────────────────┐
@@ -138,11 +140,15 @@ Shared helpers: `native/common.py` (APK/ADB/evidence/flow parsing) and `native/r
 ## 6. Wrapped tools
 
 Existing metadata in `backend/storage/tools/meta/*.json` is the source of truth for paths/versions.
-`wrappers/generic.py` serves every wrapped entry: it never hardcodes absolute paths, and tools
-without a meta file can be supplied explicitly via `APKPT_TOOL_<ID>`. Burp, Nmap, QARK, MobSF
-Dynamic and TrashDroid are manual/licensed/blocked and are never auto-executed. A missing meta file
-or executable produces a visible `unavailable` row with the reason — unavailable tools are never
-silently hidden.
+`wrappers/generic.py` serves every wrapped entry: it never hardcodes absolute paths. When a meta file
+marks a tool as a Python package, the matching console script is resolved from the active
+interpreter's `Scripts` directory or `PATH`; tools without a meta file can be supplied via
+`APKPT_TOOL_<ID>`. A resolved path is required before a tool is reported available, so missing
+configuration is never mislabelled as readiness. `GET /tools/status` exposes executable, availability
+and reason for every wrapped tool. Burp, Nmap, QARK, MobSF Dynamic and TrashDroid are
+manual/licensed/blocked and are never auto-executed. `options.execute=true` runs a safe version
+probe; `options.scan=true` runs verified non-interactive APKLeaks/APKiD scans; `options.command`
+accepts an operator-supplied argv. Unavailable rows always carry a reason and are never hidden.
 
 ## 7. Safety and authorization invariants
 

@@ -28,8 +28,12 @@ automated testing, interception proxy, web app security, network and cloud. Each
 Drozer, ZAP, Burp Community, mitmproxy, APKHunt, APKLeaks, APKiD, RMS). Unavailable/licensed
 tools and untested areas are always shown as explicit rows — never hidden.
 
-- API: `/api/workbench/domains`, `/tools`, `/tools/{id}/run`, `/jobs/{id}`, `/findings`,
-  `/coverage`, `/gaps`, `/report/build`, `/report/download`.
+- The default dashboard sidebar links to `/workbench`; the workbench resolves wrapped-tool
+  executables from `backend/storage/tools/meta/*.json` or the active interpreter's console scripts.
+  Installed-but-previously-misclassified Python packages (APKLeaks, APKiD, mitmproxy) are now
+  available; tools without configuration stay visible with an explicit `unavailable` reason.
+- API: `/api/workbench/domains`, `/tools`, `/tools/status`, `/tools/{id}/run`, `/jobs/{id}`,
+  `/steps`, `/findings`, `/coverage`, `/gaps`, `/report/build`, `/report/download`.
 - PDF deliverables: `PLATFORM_DOCUMENTATION.pdf` (all docs consolidated),
   `UNIFIED_PLATFORM_USER_GUIDE.pdf` (focused guide) and
   `backend/storage/reports/unified_workbench_report.pdf` (live coverage/findings).

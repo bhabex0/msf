@@ -35,6 +35,7 @@ footer{position:fixed;bottom:0;left:230px;right:0;background:rgba(11,17,32,.95);
 <h3>Views</h3><button class="nav active" data-v="domains" onclick="show('domains')">Domains &amp; tools</button>
 <button class="nav" data-v="findings" onclick="show('findings')">Findings</button>
 <button class="nav" data-v="coverage" onclick="show('coverage')">Coverage &amp; gaps</button>
+<button class="nav" data-v="steps" onclick="show('steps')">Test steps</button>
 <button class="nav" data-v="jobs" onclick="show('jobs')">Jobs</button>
 <button class="nav" data-v="terminal" onclick="show('terminal')">Live terminal</button>
 <h3>Domains</h3><div id="domainNav"></div>
@@ -43,6 +44,7 @@ footer{position:fixed;bottom:0;left:230px;right:0;background:rgba(11,17,32,.95);
 <section class="view active" id="v-domains"><div class="grid" id="domainCards"></div></section>
 <section class="view" id="v-findings"><h2>Findings</h2><div id="findings"></div></section>
 <section class="view" id="v-coverage"><h2>Coverage</h2><div id="coverage"></div><h2>Gap register</h2><div id="gaps"></div></section>
+<section class="view" id="v-steps"><h2>Test steps</h2><button onclick="loadSteps()">Refresh steps</button><div id="steps"></div></section>
 <section class="view" id="v-jobs"><h2>Jobs</h2><button onclick="loadJobs()">Refresh jobs</button><div id="jobs"></div></section>
 <section class="view" id="v-terminal"><h2>Live terminal</h2><pre id="term">For authorized security testing only.
 Ready. Run a tool to stream job output here.
@@ -60,6 +62,8 @@ async function loadDomains(){
  const d=await api('/domains');domains=d.domains;
  $('domainNav').innerHTML=domains.map(x=>`<button class="nav" onclick="filterDomain('${x.id}')">${esc(x.name)}</button>`).join('');
  const t=await api('/tools');tools=t.tools;
+ const st=await api('/tools/status');const byId={};st.tools.forEach(x=>byId[x.id]=x);
+ tools.forEach(x=>{const s=byId[x.id];if(s){x.configured=s.available;x.reason=s.reason||'';x.executable=s.executable||''}});
  renderCards('all');
 }
 function renderCards(domain){
@@ -67,10 +71,13 @@ function renderCards(domain){
  $('domainCards').innerHTML=domains.filter(d=>domain==='all'||d.id===domain).map(d=>{
   const ts=list.filter(t=>t.domain===d.id);
   return `<div class="card" style="border-top:3px solid ${d.color}"><h2>${esc(d.name)}</h2><p>${esc(d.description)}</p>
-  ${ts.map(t=>`<div class="tool"><span class="badge ${t.execution}">${t.execution}</span>
-   <span class="nm">${esc(t.name)}${t.available?'':' <span class="badge off">unavailable</span>'}</span>
-   <button class="run" ${t.available?'':'disabled'} onclick="runTool('${t.id}')">Run</button>
-   ${t.note?`<span class="why">${esc(t.note)}</span>`:''}</div>`).join('')}</div>`}).join('');
+  ${ts.map(t=>{
+   const off=!t.available||(t.execution==='wrapped'&&t.configured===false);
+   const why=t.reason||t.note||'';
+   return `<div class="tool"><span class="badge ${t.execution}">${t.execution}</span>
+   <span class="nm">${esc(t.name)}${off?' <span class="badge off">unavailable</span>':''}</span>
+   <button class="run" ${off?'disabled':''} onclick="runTool('${t.id}')">Run</button>
+   ${why?`<span class="why">${esc(why)}</span>`:''}</div>`}).join('')}</div>`}).join('');
 }
 function filterDomain(d){renderCards(d);show('domains')}
 async function runTool(id){
@@ -86,11 +93,14 @@ async function loadCoverage(){const c=await api('/coverage');
  $('coverage').innerHTML='<table><tr><th>Domain</th><th>Tools</th><th>Native</th><th>Wrapped</th><th>Tested</th><th>Gap</th><th>Skip</th><th>Unavailable</th></tr>'+
  c.domains.map(d=>{const s=d.status_counts;return `<tr><td>${esc(d.id)}</td><td>${d.tools}</td><td>${d.native}</td><td>${d.wrapped}</td><td>${s.tested||0}</td><td>${s.gap||0}</td><td>${s.skipped||0}</td><td>${s.unavailable||0}</td></tr>`}).join('')+'</table>';
  const g=await api('/gaps');$('gaps').innerHTML='<table><tr><th>Domain</th><th>Item</th><th>Status</th><th>Reason</th></tr>'+g.gaps.map(x=>`<tr><td>${esc(x.domain)}</td><td>${esc(x.tool)}</td><td>${esc(x.status)}</td><td>${esc(x.note)}</td></tr>`).join('')+'</table>'}
+async function loadSteps(){const r=await api('/steps');const rows=r.steps;
+ $('steps').innerHTML=rows.length?`<table><tr><th>Domain</th><th>Tool</th><th>Step</th><th>Status</th><th>Note</th></tr>
+ ${rows.map(x=>`<tr><td>${esc(x.domain)}</td><td>${esc(x.tool_id)}</td><td>${esc(x.name)}</td><td>${esc(x.status)}</td><td>${esc(x.note)}</td></tr>`).join('')}</table>`:'<p>No coverage rows yet. Run a tool.</p>'}
 async function loadJobs(){const r=await api('/jobs');
  $('jobs').innerHTML='<table><tr><th>Job</th><th>Tool</th><th>Domain</th><th>Status</th><th>Target</th><th>Error</th></tr>'+r.jobs.map(j=>`<tr><td>${esc(j.id)}</td><td>${esc(j.tool_id)}</td><td>${esc(j.domain||'')}</td><td>${esc(j.status)}</td><td>${esc(j.target||'')}</td><td>${esc(j.error||'')}</td></tr>`).join('')+'</table>'}
 async function buildReport(){try{const r=await api('/report/build',{method:'POST'});
  $('msg').textContent='PDF built: '+r.path;log('[report] '+r.path+' pages='+r.pages+' bytes='+r.bytes+' residual='+r.residual_secret_hits);
  const a=document.createElement('a');a.href='/api/workbench/report/download';a.click()}catch(e){log('[error] '+e.message)}}
-async function loadAll(){try{await loadDomains();await loadFindings();await loadCoverage();await loadJobs();$('status').textContent='connected'}catch(e){$('status').textContent='offline';log('[error] '+e.message)}}
+async function loadAll(){try{await loadDomains();await loadFindings();await loadCoverage();await loadSteps();await loadJobs();$('status').textContent='connected'}catch(e){$('status').textContent='offline';log('[error] '+e.message)}}
 loadAll();setInterval(()=>{if($('v-terminal').classList.contains('active'))loadJobs()},5000);
 </script></body></html>

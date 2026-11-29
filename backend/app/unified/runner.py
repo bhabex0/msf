@@ -16,6 +16,7 @@ from typing import Any
 from .registry import TOOLS, Tool, get_tool
 from .schema import AUTHORIZATION, ToolResult
 from .store import save_result
+from .wrappers.generic import configured_executable
 
 JOBS: dict[str, dict[str, Any]] = {}
 _JOB_LOCK = threading.RLock()
@@ -34,10 +35,10 @@ def _load_executor(tool: Tool):
 def available(tool: Tool) -> tuple[bool, str]:
     if not tool.available:
         return False, tool.note or "marked unavailable"
-    if tool.execution == "wrapped" and tool.meta_file and tool.meta_file != "meta":
-        p = TOOLS_META / tool.meta_file
-        if not p.exists():
-            return False, f"missing metadata {p.name}"
+    if tool.execution == "wrapped":
+        _, ok, reason = configured_executable(tool)
+        if not ok:
+            return False, reason
     return True, ""
 
 
