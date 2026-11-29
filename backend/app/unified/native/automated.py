@@ -9,9 +9,10 @@ from ..schema import Finding, ToolResult
 from .runner_bridge import run_many
 
 PIPELINE = [
-    "native_sast_manifest", "native_sast_sources", "native_sca", "native_cloud",
-    "native_network", "native_webappsec", "native_api_inventory", "native_interceptor",
-    "native_dast_runtime", "native_emulator_ctl", "native_manual",
+    "native_sast_manifest", "native_sast_sources", "native_sca", "native_sca_advanced",
+    "native_cloud", "native_network", "native_webappsec", "native_api_inventory",
+    "native_interceptor", "native_dast_runtime", "native_dast_advanced",
+    "native_emulator_ctl", "native_manual",
 ]
 
 

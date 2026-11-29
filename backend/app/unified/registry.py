@@ -101,6 +101,10 @@ TOOLS: list[Tool] = [
     _native("native_dast_runtime", "Runtime Security Probe", "dast",
             "native.dast_runtime", "ADB-driven runtime checks of root/debug/flags and app state.",
             ["runtime", "adb", "rasp"]),
+    _native("native_dast_advanced", "Advanced Dynamic Analysis", "dast",
+            "native.dast_advanced", "Emulator-only attack-surface mapping, gated intent replay, "
+            "log correlation and Frida hook planning.",
+            ["dast", "emulator", "rasp", "frida", "runtime", "advanced"]),
     _wrapped("frida", "Frida", "dast", "meta", "Dynamic instrumentation and gate bypass replay.",
              ["hooks", "instrumentation"]),
     _wrapped("drozer", "Drozer", "dast", "meta", "Android IPC/exported-component dynamic testing.",
@@ -121,6 +125,10 @@ TOOLS: list[Tool] = [
     _native("native_sca", "SDK / Dependency Analyzer", "sca",
             "native.sca", "Identify bundled SDKs from DEX/package prefixes and map local CVEs.",
             ["sdk", "cve", "dependencies"]),
+    _native("native_sca_advanced", "Advanced SCA & SBOM", "sca",
+            "native.sca_advanced", "Full APK composition, OSV enrichment, CycloneDX-like SBOM, "
+            "version confidence and release-contamination checks.",
+            ["sbom", "osv", "cve", "dependencies", "advanced"]),
 
     # API
     _native("native_api_inventory", "API Endpoint Inventory & Probe", "api",

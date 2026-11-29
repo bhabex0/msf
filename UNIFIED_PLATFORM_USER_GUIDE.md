@@ -37,9 +37,9 @@ workbench does not start services merely by opening URLs.
 | Domain | Native modules | Wrapped tools |
 |--------|----------------|---------------|
 | SAST | `native_sast_manifest`, `native_sast_sources` | MobSF, APKHunt, APKLeaks, QARK (unavailable), APKiD |
-| DAST | `native_dast_runtime` | Frida, Drozer, TrashDroid, MobSF Dynamic (unavailable) |
+| DAST | `native_dast_runtime`, `native_dast_advanced` | Frida, Drozer, TrashDroid, MobSF Dynamic (unavailable) |
 | Emulator | `native_emulator_ctl` | scrcpy |
-| SCA | `native_sca` | — |
+| SCA | `native_sca`, `native_sca_advanced` | — |
 | API | `native_api_inventory` | OWASP ZAP |
 | Manual | `native_manual` | — |
 | Automated | `native_automated` | — |
@@ -74,7 +74,43 @@ workbench does not start services merely by opening URLs.
   `backend/storage/manual_sessions/`.
 - **Automated pipeline** — queues all modules in dependency order through the same job system.
 
-### 3.2 Wrapped tool behaviour
+### 3.2 Advanced DAST and SCA engines
+
+**Advanced SCA & SBOM** (`native_sca_advanced`) goes beyond signature matching. It reuses the
+platform's offline advisory database and optional OSV.dev enrichment, then writes a redacted
+CycloneDX-like artifact to `backend/storage/reports/sca_advanced_sbom.json`. The SBOM records
+component purls, version confidence, matched advisories, native-library ABIs and explicit gaps
+(license, transitive scope and runtime-downloaded components). Debug/test tooling and packer markers
+are reported separately so test-only SDKs are not mistaken for production dependencies.
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/workbench/tools/native_sca_advanced/run \
+  -H 'Content-Type: application/json' \
+  -d '{"target":"sample-vulnerable.apk","options":{"online":false}}'
+curl http://127.0.0.1:8000/api/workbench/artifacts/sca_advanced_sbom.json
+```
+
+Set `options.online=true` or `APKPT_SCA_ONLINE=1` to include OSV.dev results. Unversioned
+component matches are always labelled as leads rather than confirmed vulnerabilities.
+
+**Advanced Dynamic Analysis** (`native_dast_advanced`) accepts only `emulator-*` serials. By default
+it maps deep links and exported components, reads runtime flags, captures logcat, correlates redacted
+flow captures, and writes `backend/storage/reports/dast_advanced_plan.json` plus Frida observation
+scripts under `dast_advanced_hooks/`. It never installs/uninstalls an APK, changes proxy settings,
+pushes a CA, reboots, flashes or targets a physical device.
+
+```bash
+APKPT_DAST_SERIAL=emulator-5554 python run.py
+curl -X POST http://127.0.0.1:8000/api/workbench/tools/native_dast_advanced/run \
+  -H 'Content-Type: application/json' -d '{"target":"com.example.app","options":{}}'
+```
+
+Set `APKPT_DAST_LIVE=1` or `options.live=true` to replay a bounded set of deep links and exported
+component Intents on the emulator. Set `APKPT_DAST_FRIDA=1` to attach the generated observation
+hooks. `gate_override_template.js` is documentation only; forced RASP/root-gate bypass remains
+not_tested unless separately authorized and recorded.
+
+### 3.3 Wrapped tool behaviour
 
 Paths come from `backend/storage/tools/meta/*.json`. If a meta file marks a Python package, the
 console script is discovered from the active interpreter's `Scripts` directory or `PATH`; an explicit
@@ -104,6 +140,8 @@ Manual/licensed tools (Burp, Nmap, QARK, MobSF Dynamic, TrashDroid) are never au
 | GET | `/steps?domain=&limit=` | Every persisted tested step/coverage row |
 | GET | `/coverage` | Coverage matrix per domain |
 | GET | `/gaps` | Explicit gap register |
+| GET | `/artifacts` | List generated SBOM / DAST-plan / hook artifacts |
+| GET | `/artifacts/{name}` | Download an allowlisted generated artifact |
 | GET | `/stats` | Store statistics |
 | POST | `/report/build` | Build unified PDF and return metrics |
 | GET | `/report/download` | Download the built PDF |
@@ -115,8 +153,9 @@ Manual/licensed tools (Burp, Nmap, QARK, MobSF Dynamic, TrashDroid) are never au
 
 - authorization notice in the document and in the page footer;
 - 11-domain coverage table with tested/gap/skip/unavailable counts;
-- every tool execution with status, timing, finding count and error/skip reason;
-- every tested-step row with its status and note;
+- a dedicated **Advanced DAST and SCA engines** table;
+- every tool execution with status, timing, finding count and error/skip reason (no row caps);
+- every tested-step row with its status and note (the workbench **Test steps** tab uses the same source);
 - findings by severity and the research basis (OWASP MASVS/MASTG/ASVS/API Top 10);
 - gap register (never hidden);
 - detailed findings with evidence, recommendations and research references;
@@ -129,7 +168,8 @@ Manual/licensed tools (Burp, Nmap, QARK, MobSF Dynamic, TrashDroid) are never au
 - No live brute-force or third-party probing beyond app-generated traffic.
 - Redaction is applied before persistence and before PDF generation.
 - Frida/drozer/root-gate/BLE shims are controlled test instrumentation, not evidence that the app
-  weakens its own controls.
+  weakens its own controls. Advanced DAST never installs/uninstalls, changes proxy settings or
+  pushes a CA; forced gate overrides are templates only.
 - Unavailable/skipped/manual/licensed tools are recorded as rows with reasons.
 - No commit or push is made automatically.
 
@@ -138,6 +178,7 @@ Manual/licensed tools (Burp, Nmap, QARK, MobSF Dynamic, TrashDroid) are never au
 Authenticated target app APIs, session timeout/logout, PHI handling, server-side authorization/audit logs,
 real Samsung/Knox behaviour, BLE/Wi-Fi/NFC/USB OTA capture, client-side CT enforcement through a
 terminating proxy, licensed tools (HCL AppScan, Burp Pro, ReC Manager), and live cloud validation
-are not tested. These are listed in `/gaps` and in every report.
+are not tested. SCA licensing, dependency scope/edges, runtime-downloaded plugins and forced
+RASP/root-gate bypass are also explicit gaps. These are listed in `/gaps` and in every report.
 
 For authorized security testing only.

@@ -71,6 +71,32 @@ def main() -> int:
     job = client.post("/api/workbench/tools/native_network/run", json={"target": ""}).json()
     status = wait_for_job(client, job["job_id"])
     checks.append(("async tool run", status in {"completed", "skipped"}))
+
+    checks.append(("advanced SCA registered",
+                   registry.get_tool("native_sca_advanced") is not None))
+    checks.append(("advanced DAST registered",
+                   registry.get_tool("native_dast_advanced") is not None))
+
+    sample = str(ROOT / "sample-vulnerable.apk")
+    for tool_id, target, opts, allowed in (
+        ("native_sca_advanced", sample, {"online": False}, {"completed", "skipped"}),
+        ("native_dast_advanced", "", {}, {"completed", "skipped", "unavailable"}),
+    ):
+        adv_job = client.post(f"/api/workbench/tools/{tool_id}/run",
+                              json={"target": target, "options": opts}).json()
+        adv_status = wait_for_job(client, adv_job["job_id"])
+        checks.append((f"{tool_id} executed visibly", adv_status in allowed))
+        record = client.get(f"/api/workbench/jobs/{adv_job['job_id']}").json()["job"]
+        result = record.get("result") or {}
+        checks.append((f"{tool_id} records coverage", len(result.get("coverage", [])) > 0))
+
+    artifact_names = {a["name"] for a in
+                      client.get("/api/workbench/artifacts").json()["artifacts"]}
+    checks.append(("SBOM artifact exposed", "sca_advanced_sbom.json" in artifact_names))
+    checks.append(("DAST plan artifact exposed", "dast_advanced_plan.json" in artifact_names))
+    sbom = client.get("/api/workbench/artifacts/sca_advanced_sbom.json")
+    checks.append(("SBOM download", sbom.status_code == 200 and b"bomFormat" in sbom.content))
+
     checks.append(("findings endpoint", client.get("/api/workbench/findings").status_code == 200))
     steps = client.get("/api/workbench/steps").json()["steps"]
     checks.append(("tested steps persisted", len(steps) > 0))
@@ -81,10 +107,12 @@ def main() -> int:
     checks.append(("redaction verified", report.get("residual_secret_hits") == 0))
     checks.append(("report includes tested steps", report.get("tested_steps", 0) > 0))
     pdf_text = reporting._pdf_text(Path(report["path"]).read_bytes())
-    for marker in ("Tool executions and outcomes", "Tested steps and coverage rows",
-                   "Gap register", "Detailed findings", "Redaction verification",
-                   "Research basis", "References are shown per finding"):
+    for marker in ("Advanced DAST and SCA engines", "Tool executions and outcomes",
+                   "Tested steps and coverage rows", "Gap register", "Detailed findings",
+                   "Redaction verification", "Research basis",
+                   "References are shown per finding"):
         checks.append((f"PDF section: {marker}", marker in pdf_text))
+    checks.append(("PDF renders every step", "Showing first" not in pdf_text))
     download = client.get("/api/workbench/report/download")
     checks.append(("PDF download", download.status_code == 200))
 

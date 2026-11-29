@@ -101,6 +101,8 @@ Use them together: SAST + SCA early, DAST + IAST in test/staging, manual review 
 | Policy | **Policy** | Severity and compliance gates |
 | Diff | **Diff** | New, resolved and changed findings between scans |
 | Report | **Report** | HTML/JSON reports, CycloneDX SBOM, SARIF |
+| Unified workbench SCA | `/workbench` → SCA → **Advanced SCA & SBOM** | Full composition inventory, OSV enrichment, version confidence, release-hygiene markers and a downloadable SBOM artifact |
+| Unified workbench DAST | `/workbench` → DAST → **Advanced Dynamic Analysis** | Emulator-only attack-surface map, read-only runtime probes, log/flow correlation, opt-in Intent replay and Frida observation hooks |
 
 ### 2.2 Safety gates
 
@@ -115,6 +117,7 @@ These defaults are intentional:
 | `APKPT_TOOL_MANAGER` | `0` | Install/update/pull jobs must be explicitly enabled |
 | `APKPT_BROWSER_OPEN` | `0` | Server-side browser/MobSF opening must be explicitly enabled |
 | `APKPT_BLUETOOTH_LAB` | `0` | Optional read-only probe of local Bluetooth tool availability |
+| `APKPT_DAST_LIVE` | `0` | Workbench advanced DAST replays bounded Intents only on an emulator; no install/uninstall, proxy or CA changes |
 | `APKPT_WEB_UI` | `static` | `react` serves the built React app; the static dashboard is active by default |
 
 Manual tools and invasive tools are never falsely presented as one-click installs. When a tool cannot be auto-installed, the UI shows **Manual** / **Unavailable**, **Verify**, and **Why** with the exact reason.
@@ -518,6 +521,34 @@ Maturity progression:
 - **Advanced:** Reachability analysis, VEX statements, continuous SBOM monitoring, EPSS-based prioritization and MTTR metrics.
 
 MASVS-CODE-3 requires components without known vulnerabilities. A CVE finding must still be triaged for reachability and exploitability.
+
+**Workbench advanced SCA** (`native_sca_advanced`) complements the source-level commands above with
+an artifact-level inventory:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/workbench/tools/native_sca_advanced/run \
+  -H 'Content-Type: application/json' \
+  -d '{"target":"sample-vulnerable.apk","options":{"online":false}}'
+curl http://127.0.0.1:8000/api/workbench/artifacts/sca_advanced_sbom.json
+```
+
+It records version confidence (to avoid treating unversioned matches as confirmed CVEs), detects
+debug/test tooling and packers, inventories `lib/<abi>/*.so` markers, and names license/scope
+gaps explicitly. Set `APKPT_SCA_ONLINE=1` or `options.online=true` to include OSV.dev results.
+
+**Workbench advanced DAST** (`native_dast_advanced`) is emulator-only and non-destructive:
+
+```bash
+APKPT_DAST_SERIAL=emulator-5554 APKPT_DAST_LIVE=1 APKPT_DAST_FRIDA=0 python run.py
+curl -X POST http://127.0.0.1:8000/api/workbench/tools/native_dast_advanced/run \
+  -H 'Content-Type: application/json' -d '{"target":"com.example.app","options":{}}'
+curl http://127.0.0.1:8000/api/workbench/artifacts/dast_advanced_plan.json
+```
+
+It never installs/uninstalls the APK, changes proxy settings, pushes a CA, reboots or flashes.
+Live mode only replays a bounded set of deep links and exported-component Intents on an attached
+`emulator-*` serial. Observation hooks are generated under `dast_advanced_hooks/`; the
+gate-override file is a template and is never executed by the module.
 
 ### 5.3 IAST
 

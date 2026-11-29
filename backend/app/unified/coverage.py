@@ -7,6 +7,7 @@ unavailable / gap counts per domain.
 """
 from __future__ import annotations
 
+import os
 from typing import Any
 
 from .registry import DOMAINS, TOOLS
@@ -68,6 +69,19 @@ def gap_register() -> list[dict[str, Any]]:
          "note": "no written authorization for cloud targets", "authorization": AUTHORIZATION},
         {"domain": "dast", "tool": "real-device radio/BLE/Wi-Fi/NFC", "status": "not_tested",
          "note": "emulator-only lab; no radio changes", "authorization": AUTHORIZATION},
+        {"domain": "sca", "tool": "license and transitive dependency graph", "status": "not_tested",
+         "note": "APK alone cannot prove licenses, dependency scope or build-time edges; supply build SBOM",
+         "authorization": AUTHORIZATION},
+        {"domain": "sca", "tool": "runtime-downloaded components", "status": "not_tested",
+         "note": "plugins fetched after install are outside static APK composition analysis",
+         "authorization": AUTHORIZATION},
+        {"domain": "dast", "tool": "live component replay", "status": (
+            "not_tested" if os.environ.get("APKPT_DAST_LIVE", "0") != "1" else "tested"),
+         "note": "set APKPT_DAST_LIVE=1 on an emulator to replay deep links/intents; no install/uninstall",
+         "authorization": AUTHORIZATION},
+        {"domain": "dast", "tool": "forced RASP/root-gate bypass", "status": "not_tested",
+         "note": "template only; execute forced gate replay solely with written authorization in the lab",
+         "authorization": AUTHORIZATION},
     ])
     return gaps
 

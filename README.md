@@ -32,11 +32,18 @@ tools and untested areas are always shown as explicit rows — never hidden.
   executables from `backend/storage/tools/meta/*.json` or the active interpreter's console scripts.
   Installed-but-previously-misclassified Python packages (APKLeaks, APKiD, mitmproxy) are now
   available; tools without configuration stay visible with an explicit `unavailable` reason.
+- **Advanced engines** are now first-class workbench tools: `native_sca_advanced` produces a
+  CycloneDX-like SBOM with OSV enrichment, version-confidence accounting and release-contamination
+  checks; `native_dast_advanced` maps the emulator-only attack surface, performs read-only runtime
+  checks and supports opt-in intent replay plus Frida observation hooks.
 - API: `/api/workbench/domains`, `/tools`, `/tools/status`, `/tools/{id}/run`, `/jobs/{id}`,
-  `/steps`, `/findings`, `/coverage`, `/gaps`, `/report/build`, `/report/download`.
+  `/steps`, `/findings`, `/coverage`, `/gaps`, `/artifacts`, `/artifacts/{name}`,
+  `/report/build`, `/report/download`.
 - PDF deliverables: `PLATFORM_DOCUMENTATION.pdf` (all docs consolidated),
   `UNIFIED_PLATFORM_USER_GUIDE.pdf` (focused guide) and
-  `backend/storage/reports/unified_workbench_report.pdf` (live coverage/findings).
+  `backend/storage/reports/unified_workbench_report.pdf` (live coverage/findings). Advanced
+  artifacts are written to `backend/storage/reports/sca_advanced_sbom.json`,
+  `dast_advanced_plan.json` and `dast_advanced_hooks/*.js`.
 - Full design: `UNIFIED_PLATFORM_ARCHITECTURE.md`. Existing gates, routes, `TOOL_GROUPS`,
   colour map, port map 8000–8005 and dashboard defaults are unchanged.
 
@@ -131,6 +138,11 @@ Scan history is stored on disk, so previous reports remain available after a res
 - Detects OkHttp, jsoup, Guava, Log4j, Jackson Databind, Commons IO, Bouncy Castle, libwebp, Retrofit, Gson, Glide, Firebase and AndroidX WebKit
 - Version extraction from embedded strings where possible
 - Offline advisories (including real CVEs such as CVE-2021-44228, CVE-2021-37714, CVE-2023-4863) and online OSV.dev enrichment
+- Workbench `native_sca_advanced`: full APK string/native-library inventory, version-confidence
+  scoring, debug/test-tooling and packer detection, and a redacted CycloneDX-like SBOM artifact
+  exposed at `/api/workbench/artifacts`
+- Explicit SCA gaps: license metadata, dependency scope/edges and runtime-downloaded plugins cannot
+  be proven from an APK alone
 
 **Advanced**:
 
@@ -160,6 +172,13 @@ Scan history is stored on disk, so previous reports remain available after a res
 - Optional HTTP proxy configuration (Burp/ZAP) and screenshot capture
 - Uninstalls the test app afterwards
 - Records the configured Burp/ZAP/mitmproxy endpoint, proxy CA status and Network Security Configuration constraints (including user-CA trust and pinning)
+
+**Advanced DAST in the workbench** (`native_dast_advanced`) is deliberately non-destructive: it
+accepts only `emulator-*` serials, never installs/uninstalls, never changes proxy settings or
+pushes a CA, and records deep-link/exported-component candidates, runtime flags, logcat
+correlation and traffic-to-surface correlation. Set `APKPT_DAST_LIVE=1` (or `options.live=true`)
+to replay a bounded set of Intents on the emulator, and `APKPT_DAST_FRIDA=1` to attach the
+generated observation hooks. Forced gate-override scripts remain templates only.
 
 **Medical / PHI analysis** (enabled by default):
 
@@ -268,6 +287,7 @@ All settings are environment variables with sensible defaults:
 | `APKPT_DAST_SERIAL` | empty | Target adb device serial |
 | `APKPT_DAST_WAIT` | `12` | Seconds to observe the app after launch |
 | `APKPT_DAST_FRIDA` | `0` | Enable Frida hooks |
+| `APKPT_DAST_LIVE` | `0` | Allow workbench advanced DAST to replay Intents on an emulator (never installs/uninstalls or changes proxy/CA) |
 | `APKPT_DAST_PROXY` | empty | `burp`, `zap`, `mitmproxy`, `http://host:port` or `host:port` |
 | `APKPT_DAST_UNINSTALL` | `1` | Uninstall test app after DAST |
 | `APKPT_ENABLE_MEDICAL` | `1` | Enable medical/PHI analysis |
@@ -466,6 +486,14 @@ backend/app/
     policy.py        release-gate evaluation
     pipeline.py      orchestration
     reporting.py     HTML report generator
+  unified/           11-domain additive workbench
+    registry.py      domain/tool registry (native + wrapped)
+    api.py           /api/workbench routes and artifact downloads
+    runner.py        async dispatch, availability gating
+    reporting.py     full-coverage PDF with no row caps
+    native/
+      sca_advanced.py     SBOM, OSV enrichment, version confidence, release hygiene
+      dast_advanced.py    emulator-only runtime mapping, gated replay, Frida plans
   data/
     vuln_db.json     offline advisory database
     custom_rules.json bundled example rules

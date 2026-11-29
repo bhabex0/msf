@@ -53,7 +53,8 @@ kind produced a finding.
 │  GET  /domains | /tools?domain= | /tools/status              │
 │  POST /tools/{id}/run | /pipeline/run        -> job          │
 │  GET  /jobs/{id} | /results | /steps | /findings             │
-│  GET  /coverage | /gaps | /stats                             │
+│  GET  /coverage | /gaps | /stats | /artifacts                │
+│  GET  /artifacts/{name}                -> SBOM / DAST plan   │
 │  POST /report/build | GET /report/download    -> PDF         │
 └───────────────────────────┬─────────────────────────────────┘
                             │
@@ -124,8 +125,10 @@ SQLite (`results` and `findings` tables). Coverage statuses are `tested`, `not_t
 | sast | `native/sast_manifest.py` | aapt AXML tree: exported components, backup, cleartext, debuggable, task affinity, pin-set |
 | sast | `native/sast_sources.py` | Decompiled Java rules: WebView, TrustManager, HostnameVerifier, logging, crypto, SQL, PendingIntent |
 | dast | `native/dast_runtime.py` | Read-only ADB probes: boot state, version, ABI, root UID, debuggable, test-only packages; no forced gate values |
+| dast | `native/dast_advanced.py` | Emulator-only attack-surface map, read-only runtime/log/flow correlation, opt-in Intent replay, Frida observation hooks and a JSON plan artifact; no install/uninstall/proxy/CA changes |
 | emulator | `native/emulator_ctl.py` | ADB binary/devices, boot/version/ABI/root; launch requests gated by `APKPT_EMULATOR_AUTO` |
 | sca | `native/sca.py` | SDK signatures and offline catalogue markers over DEX/JSON strings |
+| sca | `native/sca_advanced.py` | Full APK string/native inventory, offline + OSV advisory matching, version confidence, release-hygiene checks and CycloneDX-like SBOM artifact |
 | api | `native/api_inventory.py` | Endpoint inventory from redacted flows; sensitive endpoints without Authorization header; authenticated gap |
 | manual | `native/manual.py` | Checklist state persisted under `backend/storage/manual_sessions/` |
 | automated | `native/automated.py` | Queues modules in order through the shared job runner |
@@ -136,6 +139,21 @@ SQLite (`results` and `findings` tables). Coverage statuses are `tested`, `not_t
 
 Shared helpers: `native/common.py` (APK/ADB/evidence/flow parsing) and `native/runner_bridge.py`
 (late binding to avoid an import cycle with `runner.py`).
+
+### 5.1 Advanced engine data flow
+
+`native_sca_advanced` uses `scanner/apk.py` for the authoritative APK inventory and calls the
+existing `scanner/sca.py` engine for offline/OSV advisory matching. It adds SBOM generation,
+version-confidence and release-hygiene analysis, then persists a redacted artifact to
+`backend/storage/reports/sca_advanced_sbom.json`. Advisory findings are normalised into the
+workbench `Finding` schema so research references survive into the PDF.
+
+`native_dast_advanced` intentionally does **not** call `scanner/dast.py:run_dast`, because that
+legacy engine installs/uninstalls the APK and mutates proxy state. Instead it reuses only its pure
+manifest helpers (`_deep_link_targets`, `_fuzz_targets`, Frida WebView script) and performs
+emulator-gated read-only checks itself. Live component replay and Frida attachment are guarded by
+`APKPT_DAST_LIVE` / `APKPT_DAST_FRIDA`; forced gate overrides remain an unexecuted template. The
+runtime map, hook paths and coverage rows are written to `backend/storage/reports/dast_advanced_plan.json`.
 
 ## 6. Wrapped tools
 
@@ -155,7 +173,9 @@ accepts an operator-supplied argv. Unavailable rows always carry a reason and ar
 - Emulator-only lab. No real phone, radio, firmware, bootloader, BIOS, system partition or verified
   boot changes. No Samsung/Knox conclusions from a generic AVD.
 - No live brute-force or third-party probing beyond app-generated traffic.
-- Redaction runs on every finding before persistence and before PDF generation.
+- Redaction runs on every finding and generated artifact before persistence and before PDF generation.
+- Advanced DAST allows only `emulator-*` serials and never installs/uninstalls, changes proxy settings,
+  pushes a CA, reboots or flashes. Live replay and Frida attach are opt-in; gate overrides are templates.
 - `For authorized security testing only.` appears in the workbench header and live-terminal footer,
   in every generated report (body and page footer), in `TOOLS_README.md` and in the user guide.
 - Explicit gaps are always recorded; exhaustive "every vulnerability" is never claimed.
@@ -171,6 +191,6 @@ shell auto-hide are left unchanged. No existing file is deleted or rewritten to 
 
 1. Working integrated FastAPI API + dashboard with all 11 domains.
 2. This architecture + runnable scaffolding.
-3. Full native/wrapped module code plus regenerated PDF documentation:
+3. Full native/wrapped module code, advanced DAST/SCA artifacts and regenerated PDF documentation:
    `UNIFIED_PLATFORM_USER_GUIDE.pdf` (focused guide) and `PLATFORM_DOCUMENTATION.pdf` (consolidated
    README, tools reference, architecture and user guide).

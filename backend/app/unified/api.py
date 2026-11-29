@@ -19,6 +19,17 @@ from .wrappers.generic import status as wrapped_status
 
 router = APIRouter(prefix="/api/workbench", tags=["unified-workbench"])
 
+# Only these generated analysis artifacts are exposed; no arbitrary storage path traversal.
+ARTIFACTS = {
+    "sca_advanced_sbom.json",
+    "dast_advanced_plan.json",
+    "dast_advanced_hooks/tls_pinning.js",
+    "dast_advanced_hooks/webview.js",
+    "dast_advanced_hooks/root_gate.js",
+    "dast_advanced_hooks/biometric_gate.js",
+    "dast_advanced_hooks/gate_override_template.js",
+}
+
 
 class RunRequest(BaseModel):
     target: str = ""
@@ -109,6 +120,28 @@ def steps(domain: str | None = None, limit: int = 500):
 @router.get("/findings")
 def findings(domain: str | None = None, severity: str | None = None):
     return {"findings": all_findings(domain, severity), "authorization": AUTHORIZATION}
+
+
+@router.get("/artifacts")
+def artifacts():
+    base = reporting.OUT.parent
+    rows = []
+    for name in sorted(ARTIFACTS):
+        path = base / name
+        if path.exists():
+            rows.append({"name": name, "size": path.stat().st_size})
+    return {"artifacts": rows, "authorization": AUTHORIZATION}
+
+
+@router.get("/artifacts/{name:path}")
+def artifact(name: str):
+    if name not in ARTIFACTS:
+        raise HTTPException(404, f"artifact {name!r} is not exposed")
+    path = reporting.OUT.parent / name
+    if not path.exists():
+        raise HTTPException(404, f"artifact {name!r} has not been generated")
+    return FileResponse(str(path), media_type="application/json" if name.endswith(".json")
+                        else "text/plain", filename=name.rsplit("/", 1)[-1])
 
 
 @router.get("/coverage")

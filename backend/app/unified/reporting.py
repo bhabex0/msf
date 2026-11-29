@@ -23,7 +23,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 
 from .coverage import findings_summary, gap_register, matrix
 from .redaction import redact, redaction_hits
-from .registry import DOMAINS, summary as registry_summary
+from .registry import DOMAINS, TOOLS, summary as registry_summary
 from .schema import AUTHORIZATION
 from .store import all_coverage, all_findings, get_result, list_results
 
@@ -65,8 +65,9 @@ def build_pdf(path: Path | None = None) -> dict:
     cov = matrix()
     fs = findings_summary()
     reg = registry_summary()
-    results = list_results(limit=300)
-    steps = all_coverage(limit=300)
+    # No row caps: every persisted execution, step and finding is rendered.
+    results = list_results(limit=1_000_000)
+    steps = all_coverage(limit=1_000_000)
     findings = all_findings()
     gaps = gap_register()
 
@@ -103,46 +104,56 @@ def build_pdf(path: Path | None = None) -> dict:
                            f"{c.get('unavailable',0)}")])
         story.append(table(rows, [26 * mm, 62 * mm, 16 * mm, 64 * mm], "#1e3a8a"))
 
-        story.append(p("2. Tool executions and outcomes", h2))
+        story.append(p("2. Advanced DAST and SCA engines", h2))
+        adv_rows = [[p("Domain", head), p("Tool", head), p("Execution", head),
+                     p("Capabilities", head)]]
+        for tool in TOOLS:
+            if tool.domain in {"dast", "sca"} and "advanced" in tool.tags:
+                adv_rows.append([p(tool.domain), p(tool.id), p(tool.execution),
+                                 p(", ".join(tool.tags))])
+        if len(adv_rows) == 1:
+            adv_rows.append([p("-"), p("none registered"), p("-"), p("gap")])
+        story.append(table(adv_rows, [22 * mm, 46 * mm, 24 * mm, 84 * mm], "#7c3aed"))
+        story.append(p("Advanced DAST is emulator-only and non-destructive by default; live replay "
+                       "and forced gate overrides require explicit opt-in. Advanced SCA emits a "
+                       "CycloneDX-like SBOM, records version confidence and names licensing gaps.", auth))
+
+        story.append(p("3. Tool executions and outcomes", h2))
         rows = [[p("Domain", head), p("Tool", head), p("Exec", head), p("Status", head),
                  p("Started", head), p("Findings", head), p("Error / skipped reason", head)]]
-        for row in results[:200]:
+        for row in results:
             full = get_result(int(row["id"])) if row.get("id") is not None else None
             rows.append([
                 p(row["domain"]), p(row["tool_id"]), p(row["execution"]), p(row["status"]),
                 p(row["started"] or ""), p(len(full.findings) if full else 0),
                 p((full.error if full else "") or "none"),
             ])
-        if len(results) > 200:
-            story.append(p(f"Showing first 200 of {len(results)} tool results.", auth))
         story.append(table(rows, [22 * mm, 42 * mm, 17 * mm, 22 * mm, 30 * mm, 17 * mm, 42 * mm],
                            "#334155"))
 
-        story.append(p("3. Tested steps and coverage rows", h2))
+        story.append(p("4. Tested steps and coverage rows", h2))
         rows = [[p("Domain", head), p("Tool", head), p("Step", head), p("Status", head),
                  p("Note", head)]]
-        for s in steps[:250]:
+        for s in steps:
             rows.append([p(s["domain"]), p(s["tool_id"]), p(s["name"]),
                          p(s["status"]), p(s["note"] or "-")])
-        if len(steps) > 250:
-            story.append(p(f"Showing first 250 of {len(steps)} tested steps.", auth))
         story.append(table(rows, [22 * mm, 36 * mm, 48 * mm, 24 * mm, 46 * mm], "#0f766e"))
 
-        story.append(p("4. Findings by severity", h2))
+        story.append(p("5. Findings by severity", h2))
         sev = fs["by_severity"] or {}
         story.append(p(" | ".join(f"{k}: {v}" for k, v in sorted(sev.items())) or "none recorded", body))
         story.append(p(RESEARCH, auth))
 
-        story.append(p("5. Gap register (never hidden)", h2))
+        story.append(p("6. Gap register (never hidden)", h2))
         rows = [[p("Domain", head), p("Item", head), p("Status", head), p("Reason", head)]]
-        for g in gaps[:80]:
+        for g in gaps:
             rows.append([p(g["domain"]), p(g["tool"]), p(g["status"]), p(g["note"])])
         story.append(table(rows, [24 * mm, 44 * mm, 24 * mm, 76 * mm], "#7c3aed"))
 
-        story.append(p("6. Detailed findings", h2))
+        story.append(p("7. Detailed findings", h2))
         if not findings:
             story.append(p("No findings recorded yet. Run tools from the workbench dashboard.", body))
-        for f in findings[:120]:
+        for f in findings:
             story.append(p(f"{f['finding_id']} [{f['severity']}] {f['title']}", body))
             story.append(p(f"Evidence: {f['evidence']}", body))
             story.append(p(f"Recommendation: {f['recommendation']}", auth))
@@ -150,10 +161,8 @@ def build_pdf(path: Path | None = None) -> dict:
             if refs:
                 story.append(p("References: " + ", ".join(str(r) for r in refs), auth))
             story.append(Spacer(1, 3))
-        if len(findings) > 120:
-            story.append(p(f"Showing first 120 of {len(findings)} findings.", auth))
 
-        story.append(p("7. Redaction verification", h2))
+        story.append(p("8. Redaction verification", h2))
         story.append(p("All free text is passed through redact() before persistence and before PDF "
                        "rendering; structural credential headers are replaced with [REDACTED]. "
                        + redaction_note + ".", body))
