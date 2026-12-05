@@ -63,3 +63,11 @@ Expected output (screenshot this):
 
 ActivityTaskManager: START u0 {act=android.intent.action.VIEW dat=msauth://com.adi.cpm/llRNkWNiq8vTSstas+jWaWTP99c= ...}
 ActivityTaskManager: Start proc XXXXX:com.adi.cpm/u0a192 for next-top-activity {com.adi.cpm/com.microsoft.identity.client.BrowserTabActivity}
+
+
+
+
+
+
+
+
